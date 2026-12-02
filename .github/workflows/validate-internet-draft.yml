@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work/experimental-draft-finalization-20261107
+      - work/standards-track-finalization
     paths:
       - 'internet-draft/**'
       - 'tests/vectors/**'
