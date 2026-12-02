@@ -20,7 +20,33 @@
 <t>The Linux carrier creates an internal IPv4 socket using sock_create_kern() with IPPROTO_TCP for TCP mode or IPPROTO_UDP for UDP mode. Consequently, packets sent by these carriers use the ordinary outer IP protocol values TCP (6) and UDP (17), respectively. The STCP wire framing, handshake, and authenticated messages are transported within the selected carrier. TCP provides its own reliable ordered byte stream and congestion control. UDP provides datagrams; STCP's UDP reliability and congestion behavior must be specified independently. The STCP protocol argument supplied to socket(AF_STCP, ...) is not the outer IP Protocol field.</t>
 </section>
 </section>
-<section anchor="wire"><name>Wire Format</name><t>Each frame starts with a 17-octet header. Octet 0 is the descriptor: bits 0-3 packet type, bits 4-5 wire version (3), and bits 6-7 flags. Octets 1-4 contain the payload length; octets 5-8 the sequence; octets 9-12 the acknowledgment; and octets 13-16 the connection ID. All multioctet integers are big-endian.</t><t>Packet types are PublicKey (1), HandshakeDone (2), DataChunk (3), DataChunkEnd (4), Ack (5), Ping (6), Pong (7), Close (8), and Reset (9). PublicKey has a 32-octet X25519 public-key payload in the current protocol; HandshakeDone has no payload. The implementation rejects unknown versions and packet types.</t></section>
+<section anchor="wire"><name>Wire Format</name>
+<t>Every STCP frame MUST begin with a 17-octet header. Bit 0 denotes the least significant bit of an octet. The descriptor at offset 0 contains the packet type in bits 0 through 3, the wire version in bits 4 and 5, and flags in bits 6 and 7. The wire version MUST be 3 for this specification. All remaining header fields MUST be encoded as unsigned 32-bit integers in network byte order.</t>
+<artwork><![CDATA[
+ Offset   Size   Field
+ 0        1      Descriptor
+ 1        4      Payload length
+ 5        4      Sequence number
+ 9        4      Acknowledgment number
+ 13       4      Connection ID
+ 17       N      Payload
+]]></artwork>
+<t>The payload length N counts only octets following the header. The complete encoded frame length is 17 + N. An encoder MUST NOT truncate a sequence number, acknowledgment number, or connection ID that exceeds the unsigned 32-bit representation. A decoder MUST reject unsupported wire versions and unassigned packet types; carrier-specific error handling is discussed separately.</t>
+<artwork><![CDATA[
+ Value   Packet type
+ 1       PublicKey
+ 2       HandshakeDone
+ 3       DataChunk
+ 4       DataChunkEnd
+ 5       Ack
+ 6       Ping
+ 7       Pong
+ 8       Close
+ 9       Reset
+]]></artwork>
+<t>Descriptor bit 6 (logical flag 0x01) denotes compressed DATA. Descriptor bit 7 (logical flag 0x02) advertises compression capability in PublicKey. PublicKey carries exactly 32 octets of X25519 public key material, without padding. HandshakeDone carries zero payload octets. Compression negotiation and session-level flag validation are separate from header decoding.</t>
+<t>The reviewed Linux and Zephyr compact frame encoders and decoders agree on these header offsets, type assignments and flag encodings. The reviewed header decoders apply an upper payload bound of 32 octets for PublicKey, zero for HandshakeDone, 2097186 octets for DATA, and 24 octets for other packet types. These decoder bounds are not negotiated carrier limits or sufficient session-level validation.</t>
+</section>
 <section anchor="framing"><name>Framing over TCP and UDP</name>
 <t>STCP uses the same 17-octet header and length-delimited frame encoding over both supported carriers. The payload length at header offsets 1 through 4 is an unsigned 32-bit integer in network byte order and counts the octets following the header. The complete frame length is therefore 17 plus the encoded payload length. A receiver MUST validate the descriptor, frame type, and applicable length bounds before consuming the complete frame.</t>
 <section anchor="tcp-framing"><name>TCP Byte-Stream Mapping</name>
